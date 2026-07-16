@@ -6,7 +6,7 @@ class ParentChatSessionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ChatSession
-        fields = ["id", "bot_type", "title", "active_child", "active_child_name", "created_at"]
+        fields = ["id", "title", "active_child", "active_child_name", "created_at"]
 
 
 class ParentChatMessageSerializer(serializers.ModelSerializer):
@@ -16,4 +16,8 @@ class ParentChatMessageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ChatMessage
+<<<<<<< HEAD
         fields = ["id", "role", "content", "created_at", "child_id"]
+=======
+        fields = ["id", "role", "content", "created_at"]
+>>>>>>> 57c527b969d0f2f7a0f532b1c9918a8df652610d

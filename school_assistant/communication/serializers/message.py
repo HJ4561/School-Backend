@@ -1,7 +1,8 @@
 from rest_framework import serializers
-from communication.models import Message
+
 from accounts.models import User
 
+from communication.models import Message
 
 class ConversationContactSerializer(serializers.ModelSerializer):
     """

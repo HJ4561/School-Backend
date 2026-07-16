@@ -13,16 +13,6 @@ from decouple import config
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # ── SECURITY ──────────────────────────────────────────────────────────────
-import cloudinary
-from decouple import config
-
-cloudinary.config(
-    cloud_name=config("CLOUDINARY_CLOUD_NAME"),
-    api_key=config("CLOUDINARY_API_KEY"),
-    api_secret=config("CLOUDINARY_API_SECRET"),
-    secure=True,
-)
-
 SECRET_KEY = config("DJANGO_SECRET_KEY")
 DEBUG = config("DEBUG", default=False, cast=bool)
 
@@ -46,6 +36,7 @@ INSTALLED_APPS = [
     "drf_yasg",              # Swagger / ReDoc interactive API docs
     "corsheaders",            # allows the React frontend (different origin) to call this API
     "channels",                # WebSocket support, used by the AI chatbot
+    "django_filters",
 
     # Project apps (domain-organized, NOT role-organized -- see project notes)
     "accounts",
@@ -113,6 +104,13 @@ if DATABASE_URL:
             "HOST": _db.hostname,
             "PORT": _db.port or 5432,
             "OPTIONS": {"sslmode": "require"},  # Neon requires SSL
+            # Neon drops idle connections on its own -- WebSocket consumers
+            # hold connections open much longer than normal HTTP requests,
+            # so a stale connection is common. CONN_HEALTH_CHECKS pings
+            # before reuse and transparently reconnects if Neon already
+            # closed it, instead of crashing with "SSL SYSCALL error".
+            "CONN_MAX_AGE": 0,
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 else:
@@ -125,6 +123,7 @@ else:
     }
 
 # ── REST FRAMEWORK + JWT AUTHENTICATION ─────────────────────────────────────
+# FIXED: Merged both REST_FRAMEWORK dictionaries into one
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
@@ -132,6 +131,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
 }
 
 SIMPLE_JWT = {
@@ -157,13 +161,44 @@ CORS_ALLOWED_ORIGINS = config(
     "CORS_ALLOWED_ORIGINS", default="http://localhost:5173"
 ).split(",")
 
+# FIXED: Added comprehensive CORS settings
+CORS_ALLOW_CREDENTIALS = True
+
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
+
+CORS_EXPOSE_HEADERS = [
+    'authorization',
+    'content-type',
+]
+
 # ── CHANNELS (WebSocket layer for the AI chatbot, backed by Redis) ──────────
-CHANNEL_LAYERS = {
-    "default": {
-        "BACKEND": "channels_redis.core.RedisChannelLayer",
-        "CONFIG": {"hosts": [config("REDIS_URL", default="redis://localhost:6379/0")]},
-    },
-}
+# CHANNEL_LAYERS = {
+#     "default": {
+#         "BACKEND": "channels_redis.core.RedisChannelLayer",
+#         "CONFIG": {"hosts": [config("REDIS_URL", default="redis://localhost:6379/0")]},
+#     },
+# }
+if config("USE_INMEMORY_CHANNELS", default=False, cast=bool):
+    CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+    }
+else:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [config("REDIS_URL", default="redis://localhost:6379/0")]},
+        },
+    }
 
 # ── CELERY (background tasks + scheduled cron jobs, e.g. monthly fee generation) ──
 CELERY_BROKER_URL = config("REDIS_URL", default="redis://localhost:6379/0")
@@ -189,7 +224,8 @@ USE_TZ = True
 # ── STATIC FILES (Vercel runs collectstatic automatically at build time) ────
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+
+STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ── STRIPE (online fee payments -- TEST MODE keys until you go live) ───────
@@ -218,3 +254,8 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
+# ── AI CHATBOT (OpenRouter LLM gateway) ──────────────────────────────────
+OPENROUTER_API_KEY = config("OPENROUTER_API_KEY", default="")
+OPENROUTER_BASE_URL = config("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
+OPENROUTER_MODEL = config("OPENROUTER_MODEL", default="openai/gpt-4o-mini")
+FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:5173")

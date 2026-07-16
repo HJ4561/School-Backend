@@ -1,10 +1,17 @@
-# Ignore environment files
+# Environments
 .env
-*/.env
+*.env
+.env.local
+.env.production
+.env.vercel
+school_assistant/.env.local
+school_assistant/.env.production
+school_assistant/.env.vercel
 
-# Python
-# .env
-#*/.env
+# Virtual environments
+venv/
+env/
+.venv/
 
 # Python cache
 __pycache__/
@@ -18,24 +25,12 @@ db.sqlite3
 /staticfiles/
 /media/
 
-# Virtual environment
-venv/
-env/
-.venv/
-.vscode/
-.idea/
-*.swp
-
-# OS
-.DS_Store
-.vercel
 # IDEs and OS
 .vscode/
 .idea/
 *.swp
 .DS_Store
 .vercel
-school_assistant/.env
-.env
 
-".env" 
+__pycache__/
+*.pyc

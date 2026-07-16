@@ -32,7 +32,8 @@ class Notification(models.Model):
 
     is_read = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
-
+    def __str__(self):
+        return f"{self.sender.email} → {self.receiver.email} ({self.type})"
     class Meta:
         indexes = [models.Index(fields=["receiver", "is_read"])]
 
@@ -52,27 +53,10 @@ class MediaCampaignLog(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 class Message(models.Model):
-    """
-    Teacher aur Parent ke darmiyan direct messaging.
-    Page 20 (Teacher inbox) aur Page 37 (Parent inbox) dono isi se chalenge.
-    """
-    sender = models.ForeignKey(
-        "accounts.User",
-        on_delete=models.CASCADE,
-        related_name="messages_sent"
-    )
-    receiver = models.ForeignKey(
-        "accounts.User",
-        on_delete=models.CASCADE,
-        related_name="messages_received"
-    )
+    sender = models.ForeignKey("accounts.User", on_delete=models.SET_NULL, null=True, related_name="messages_sent")
+    receiver = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="messages_received")
     content = models.TextField()
-    is_read = models.BooleanField(default=False, db_index=True)
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
-
-    class Meta:
-        ordering = ["created_at"]
+    created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.sender.full_name} → {self.receiver.full_name}"
-    
+        return f"{self.sender} → {self.receiver}: {self.content[:30]}"

@@ -61,20 +61,22 @@ class TeacherMyClassView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # Spec contract: return ONE class for logged-in teacher.
-        # If multiple are assigned, return deterministically the first id.
-        class_id = assigned_class_ids[0]
+        # New requirement:
+        # - subject-wise teacher assignment may map to multiple class-sections
+        # - return students from ALL assigned class-sections together
+        # Backward compatibility:
+        # - keep response key "class" as ONE class-section (first assigned)
+        first_class_id = assigned_class_ids[0]
 
-        class_section = ClassSection.objects.select_related().filter(id=class_id).first()
+        class_section = ClassSection.objects.select_related().filter(id=first_class_id).first()
         if not class_section:
             return Response(
                 {"detail": "Assigned class not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-
         students_qs = (
-            StudentProfile.objects.filter(class_section=class_section)
+            StudentProfile.objects.filter(class_section_id__in=assigned_class_ids)
             .select_related("user")
             .order_by("roll_number")
         )
@@ -89,17 +91,12 @@ class TeacherMyClassView(APIView):
         ]
 
         payload = {
-            "class": class_section,
-            "students": students_data,
+            "class": class_section,  # first assigned class for contract
+            "students": students_data,  # aggregated across all assigned classes
             "total_students": len(students_data),
         }
 
-
-        # serializer returns key "class" even though internal source is class_
-        # (we map it in serializer).
-
-
-        # Validate/shape through serializer (safe).
         serializer = TeacherMyClassResponseSerializer(payload)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
 

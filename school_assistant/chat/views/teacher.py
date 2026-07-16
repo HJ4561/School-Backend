@@ -11,7 +11,6 @@ from chat.serializers.teacher import (
 )
 
 # AI service disabled in this project version
-from chat.validators import validate_message_content, validate_session_access
 
 
 class TeacherChatSessionViewSet(viewsets.ModelViewSet):
@@ -24,7 +23,7 @@ class TeacherChatSessionViewSet(viewsets.ModelViewSet):
         return ChatSession.objects.filter(user=self.request.user).order_by("-created_at")
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user, bot_type="general")
+        serializer.save(user=self.request.user)
 
 
 class TeacherChatMessageViewSet(viewsets.ModelViewSet):
@@ -41,20 +40,21 @@ class TeacherChatMessageViewSet(viewsets.ModelViewSet):
         if not session_id:
             raise ValidationError({"session": "This field is required."})
 
+        # ✅ Ensure session belongs to this teacher
         session = get_object_or_404(ChatSession, id=session_id, user=request.user)
-        validate_session_access(request.user, session)
 
         content = request.data.get("content", "")
-        content = validate_message_content(content)
+        if not content.strip():
+            raise ValidationError({"content": "Message cannot be empty."})
 
-        # Save user message
+        # ✅ Save user message
         user_msg = ChatMessage.objects.create(session=session, role="user", content=content)
 
-        # AI service disabled in this project version
+        # ✅ AI service disabled in this project version
         ai_payload = {}
         ai_text = "Sorry, abhi AI service temporarily unavailable hai. Thodi der baad try karein."
 
-        # Save AI reply
+        # ✅ Save AI reply
         ai_msg = ChatMessage.objects.create(session=session, role="assistant", content=ai_text)
 
         serializer = self.get_serializer([user_msg, ai_msg], many=True)
@@ -68,4 +68,3 @@ class TeacherChatMessageViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
-

@@ -38,7 +38,6 @@ class TeacherComplaintViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
 
-
 class TeacherEventViewSet(viewsets.ReadOnlyModelViewSet):
     """Teachers can view events they are involved in.
 

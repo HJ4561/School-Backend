@@ -29,20 +29,6 @@ class RegisterSerializer(serializers.ModelSerializer):
             "class_section_id", "cnic", "child_roll_number", "relation",
         ]
 
-    #  VALIDATION: Full name sirf letters aur spaces hon
-    def validate_full_name(self, value):
-        if not re.match(r"^[A-Za-z\s]+$", value):
-            raise serializers.ValidationError("Full name must contain only letters and spaces.")
-        return value.strip().title()
-
-    #  VALIDATION: CNIC format #####-#######-#
-    def validate_cnic(self, value):
-        if value and not re.match(r"^\d{5}-\d{7}-\d$", value):
-            raise serializers.ValidationError(
-                "Invalid CNIC format. Use: 12345-1234567-8"
-            )
-        return value
-
     def validate(self, data):
         role_name = data["role_name"]
         if role_name == "Student" and not data.get("class_section_id"):
@@ -158,9 +144,24 @@ class StudentProfileAdminSerializer(serializers.ModelSerializer):
     class Meta:
         model = StudentProfile
         fields = [
-            "id", "full_name", "email", "roll_number", "class_section",
-            "guardian_name", "guardian_phone", "scholarship_percentage", "date_of_birth",
+            "id", "full_name", "email", "roll_number", "registration_number",  # ✅ Added registration_number
+            "class_section", "guardian_name", "guardian_phone",
+            "scholarship_percentage", "date_of_birth",
         ]
+
+    # VALIDATION: Guardian name sirf letters aur spaces hon
+    def validate_guardian_name(self, value):
+        if value and not re.match(r"^[A-Za-z\s]+$", value):
+            raise serializers.ValidationError("Guardian name must contain only letters and spaces.")
+        return value.strip().title()
+
+    # VALIDATION: Pakistani phone number format
+    def validate_guardian_phone(self, value):
+        if value and not re.match(r"^03\d{2}-\d{7}$", value):
+            raise serializers.ValidationError(
+                "Invalid phone format. Use: 0300-1234567"
+            )
+        return value
 
     # VALIDATION: Guardian name sirf letters aur spaces hon
     def validate_guardian_name(self, value):
@@ -185,14 +186,6 @@ class TeacherProfileAdminSerializer(serializers.ModelSerializer):
         model = TeacherProfile
         fields = ["id", "full_name", "email", "cnic", "qualification", "specialization", "joining_date"]
 
-    #  VALIDATION: CNIC format #####-#######-#
-    def validate_cnic(self, value):
-        if value and not re.match(r"^\d{5}-\d{7}-\d$", value):
-            raise serializers.ValidationError(
-                "Invalid CNIC format. Use: 12345-1234567-8"
-            )
-        return value
-
 
 class UserAdminSerializer(serializers.ModelSerializer):
     role_name = serializers.CharField(source="role.role_name", read_only=True)
@@ -210,3 +203,70 @@ class UserAdminSerializer(serializers.ModelSerializer):
             if existing.exists():
                 raise serializers.ValidationError("Only one Admin account is allowed in this system.")
         return value
+
+
+class ParentProfileAdminSerializer(serializers.ModelSerializer):
+    full_name = serializers.CharField(source="user.full_name", read_only=True)
+    email = serializers.CharField(source="user.email", read_only=True)
+    
+    # New: For updating relation
+    relation = serializers.ChoiceField(
+        choices=["Father", "Mother", "Guardian"],
+        required=False,
+        write_only=True
+    )
+    #  New: For updating child via roll number
+    child_roll_number = serializers.CharField(
+        required=False,
+        write_only=True,
+        help_text="Update child by roll number (e.g., 10-A-001)"
+    )
+
+    class Meta:
+        model = ParentProfile
+        fields = [
+            "id", "full_name", "email", "user",
+            "relation", "child_roll_number"
+        ]
+        read_only_fields = ["id", "user"]
+
+    def update(self, instance, validated_data):
+        relation = validated_data.pop("relation", None)
+        child_roll_number = validated_data.pop("child_roll_number", None)
+
+        # Update relation (update the first ParentStudentLink or create if needed)
+        if relation is not None:
+            link = instance.child_links.first()
+            if link:
+                link.relation = relation
+                link.save()
+            else:
+                # If no link exists, create one (will need a student)
+                student = StudentProfile.objects.first()
+                if student:
+                    ParentStudentLink.objects.create(
+                        parent=instance,
+                        student=student,
+                        relation=relation
+                    )
+
+        # Update child by roll number
+        if child_roll_number is not None:
+            try:
+                student = StudentProfile.objects.get(roll_number=child_roll_number)
+                link = instance.child_links.first()
+                if link:
+                    link.student = student
+                    link.save()
+                else:
+                    ParentStudentLink.objects.create(
+                        parent=instance,
+                        student=student,
+                        relation=relation or "Guardian"
+                    )
+            except StudentProfile.DoesNotExist:
+                raise serializers.ValidationError(
+                    {"child_roll_number": f"No student found with roll number: {child_roll_number}"}
+                )
+
+        return instance

@@ -11,7 +11,6 @@ from chat.serializers.student import (
 )
 
 # AI service disabled in this project version
-from chat.validators import validate_message_content, validate_session_access
 
 
 class StudentChatSessionViewSet(viewsets.ModelViewSet):
@@ -24,7 +23,7 @@ class StudentChatSessionViewSet(viewsets.ModelViewSet):
         return ChatSession.objects.filter(user=self.request.user).order_by("-created_at")
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user, bot_type="general")
+        serializer.save(user=self.request.user)
 
 
 class StudentChatMessageViewSet(viewsets.ModelViewSet):
@@ -43,10 +42,10 @@ class StudentChatMessageViewSet(viewsets.ModelViewSet):
 
         # ✅ Ensure session belongs to this student
         session = get_object_or_404(ChatSession, id=session_id, user=request.user)
-        validate_session_access(request.user, session)
 
         content = request.data.get("content", "")
-        content = validate_message_content(content)
+        if not content.strip():
+            raise ValidationError({"content": "Message cannot be empty."})
 
         # ✅ Save user message
         user_msg = ChatMessage.objects.create(session=session, role="user", content=content)
@@ -70,4 +69,3 @@ class StudentChatMessageViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
-

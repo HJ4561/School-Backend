@@ -2,32 +2,26 @@
 ADMINISTRATION -- ADMIN-ROLE VIEWS
 =====================================
 """
-
-from rest_framework import viewsets, generics
-from rest_framework.response import Response
-from rest_framework.views import APIView
-from django.shortcuts import get_object_or_404
-
-from accounts.models import StudentProfile
-from accounts.permissions import IsAdmin
-from administration.models import Complaint, Inventory, SchoolEvent, EventParticipation, Certificate
-
 from django.db.models import Count, Sum, Q
 from django.db.models.functions import TruncMonth
 from datetime import datetime, timedelta
-from rest_framework.permissions import IsAuthenticated
+from rest_framework import viewsets, generics
+from rest_framework.response import Response
 from rest_framework.views import APIView
-from django.shortcuts import get_object_or_404
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import filters
+
 from accounts.models import User, StudentProfile, TeacherProfile
 from accounts.permissions import IsAdmin
+from rest_framework.permissions import IsAuthenticated
 from administration.models import Complaint, Inventory, SchoolEvent, EventParticipation, Certificate
-from attendance.models import Attendance
-from finance.models import Fee
 from administration.serializers.admin import (
     ComplaintSerializer, InventorySerializer, SchoolEventSerializer,
     EventParticipationSerializer, CertificateSerializer, CertificateGenerateSerializer,
 )
-
+from attendance.models import Attendance
+from finance.models import Fee
+from administration.models import Complaint
 
 class ComplaintViewSet(viewsets.ModelViewSet):
     """
@@ -46,6 +40,11 @@ class ComplaintViewSet(viewsets.ModelViewSet):
         if status_filter:
             qs = qs.filter(status=status_filter)
         return qs
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['status', 'complaint_type']
+    search_fields = ['description', 'admin_remarks', 'reporter__full_name']
+    ordering_fields = ['created_at', 'status']
+    ordering = ['-created_at']
 
 
 class InventoryViewSet(viewsets.ModelViewSet):
@@ -59,7 +58,11 @@ class InventoryViewSet(viewsets.ModelViewSet):
         if room:
             qs = qs.filter(assigned_to_room=room)
         return qs
-
+    ilter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['assigned_to_room']
+    search_fields = ['item_name']
+    ordering_fields = ['item_name', 'total_quantity', 'last_updated']
+    ordering = ['item_name']
 
 class InventorySummaryView(APIView):
     """GET /api/admin/inventory/summary"""
@@ -104,14 +107,24 @@ class SchoolEventViewSet(viewsets.ModelViewSet):
         # parents" (spec, Page 11) -- TODO: dispatch Notification rows
         # here once the notification-dispatch helper is built.
         serializer.save(created_by_admin=self.request.user)
-
-
-
+    
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['event_date', 'venue']
+    search_fields = ['event_name', 'venue']
+    ordering_fields = ['event_date', 'created_at']
+    ordering = ['-event_date']
+    
 class EventParticipationViewSet(viewsets.ModelViewSet):
     """Register participants per event, assign position/certificate."""
     queryset = EventParticipation.objects.select_related("student__user", "event").all()
     serializer_class = EventParticipationSerializer
     permission_classes = [IsAdmin]
+
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['event', 'student', 'role', 'position']
+    search_fields = ['student__user__full_name', 'event__event_name']
+    ordering_fields = ['created_at', 'event__event_date']
+    ordering = ['-created_at']
 
 
 class CertificateViewSet(viewsets.ReadOnlyModelViewSet):
@@ -119,7 +132,11 @@ class CertificateViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Certificate.objects.select_related("student__user").all().order_by("-created_at")
     serializer_class = CertificateSerializer
     permission_classes = [IsAdmin]
-
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['cert_type', 'student']
+    search_fields = ['student__user__full_name', 'generated_text']
+    ordering_fields = ['created_at', 'cert_type']
+    ordering = ['-created_at']
 
 class CertificateGenerateView(APIView):
     """
@@ -146,11 +163,7 @@ class CertificateGenerateView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        student = get_object_or_404(
-            StudentProfile.objects.select_related("user"),
-            id=data["student_id"],
-        )
-
+        student = StudentProfile.objects.select_related("user").get(id=data["student_id"])
         text = self.TEMPLATES[data["cert_type"]].format(
             name=student.user.full_name, roll=student.roll_number or "N/A"
         )
@@ -174,10 +187,7 @@ class CertificateDownloadView(APIView):
     permission_classes = [IsAdmin]
 
     def get(self, request, id):
-        certificate = get_object_or_404(
-            Certificate.objects.select_related("student__user"),
-            id=id,
-        )
+        certificate = Certificate.objects.select_related("student__user").get(id=id)
         return Response(CertificateSerializer(certificate).data)
 
 

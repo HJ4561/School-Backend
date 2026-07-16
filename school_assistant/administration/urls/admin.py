@@ -1,10 +1,10 @@
 from django.urls import path
-
 from administration.views.admin import (
     ComplaintViewSet, InventoryViewSet, InventorySummaryView, SchoolEventViewSet,
     EventParticipationViewSet, CertificateViewSet, CertificateGenerateView, CertificateDownloadView,
     EventParticipationViewSet, CertificateViewSet, CertificateGenerateView, CertificateDownloadView, AdminStatsView,
 )
+from administration.views.admin import AdminStatsView
 
 urlpatterns = [
     path("support/complaints", ComplaintViewSet.as_view({"get": "list", "post": "create"})),
@@ -12,11 +12,10 @@ urlpatterns = [
     path("support/complaints/<int:pk>/status", ComplaintViewSet.as_view({"put": "partial_update"})),
 
     path("admin/inventory", InventoryViewSet.as_view({"get": "list", "post": "create"})),
+    path("admin/inventory/summary", InventorySummaryView.as_view()),
     path("admin/inventory/<int:pk>", InventoryViewSet.as_view(
         {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
     )),
-    path("admin/inventory/summary", InventorySummaryView.as_view()),
-
     path("admin/events", SchoolEventViewSet.as_view({"get": "list", "post": "create"})),
     path("admin/events/<int:pk>", SchoolEventViewSet.as_view(
         {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
@@ -30,5 +29,4 @@ urlpatterns = [
     path("admin/certificates/<int:pk>", CertificateViewSet.as_view({"get": "retrieve"})),
     path("admin/certificates/<int:id>/download", CertificateDownloadView.as_view()),
     path("admin/stats", AdminStatsView.as_view(), name="admin-stats"),
-    
 ]

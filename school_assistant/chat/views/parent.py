@@ -12,7 +12,6 @@ from chat.serializers.parent import (
 )
 
 # AI service disabled in this project version
-from chat.validators import validate_message_content, validate_session_access
 
 
 class ParentChatSessionViewSet(viewsets.ModelViewSet):
@@ -25,7 +24,7 @@ class ParentChatSessionViewSet(viewsets.ModelViewSet):
         return ChatSession.objects.filter(user=self.request.user).order_by("-created_at")
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user, bot_type="general")
+        serializer.save(user=self.request.user)
 
 
 class ParentChatMessageViewSet(viewsets.ModelViewSet):
@@ -63,8 +62,8 @@ class ParentChatMessageViewSet(viewsets.ModelViewSet):
         if not session_id:
             raise ValidationError({"session": "This field is required."})
 
+        # Ensure session belongs to this parent
         session = get_object_or_404(ChatSession, id=session_id, user=request.user)
-        validate_session_access(request.user, session)
 
         # Optional: set active child on session for parent-scoped context
         child_id = request.data.get("child_id")
@@ -74,7 +73,8 @@ class ParentChatMessageViewSet(viewsets.ModelViewSet):
             session.save(update_fields=["active_child_id"])
 
         content = request.data.get("content", "")
-        content = validate_message_content(content)
+        if not content.strip():
+            raise ValidationError({"content": "Message cannot be empty."})
 
         # Save parent message
         user_msg = ChatMessage.objects.create(session=session, role="user", content=content)
@@ -97,4 +97,3 @@ class ParentChatMessageViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
-
